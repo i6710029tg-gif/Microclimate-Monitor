@@ -1,6 +1,5 @@
 #include "MicroclimateMonitor.h"
 #include <DHT.h>
-#include "AlarmController.h"
 #include <math.h>
 #define DHTPIN 3        // DHT11 data pin
 #define DHTTYPE DHT11
@@ -36,6 +35,7 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
 
   dht.begin();
+  alarm.begin();
 
   if (!lcd.begin()) {
     while (true) {
@@ -84,17 +84,23 @@ void loop() {
     lastSensorRead = millis();
 
     float tempC = dht.readTemperature(false);
-    const float warmTempC = 25.0; // 77 F
-    const float hotTempC = 30.0;  // 86 F
+    alarm.update(tempC);
     const char* status = "SENSOR ERROR";
 
     if (!isnan(tempC)) {
-      bool isWarm = tempC >= warmTempC && tempC < hotTempC;
-      bool isHot = tempC >= hotTempC;
+      bool isHot = alarm.isHot();
+      bool isWarm = !isHot && alarm.isWarm();
 
-      digitalWrite(GREEN_LED_PIN, (!isWarm && !isHot) ? HIGH : LOW);
-      digitalWrite(YELLOW_LED_PIN, isWarm ? HIGH : LOW);
-      digitalWrite(RED_LED_PIN, isHot ? HIGH : LOW);
+      digitalWrite(GREEN_LED_PIN, LOW);
+      digitalWrite(YELLOW_LED_PIN, LOW);
+      digitalWrite(RED_LED_PIN, LOW);
+      if (isHot) {
+        digitalWrite(RED_LED_PIN, HIGH);
+      } else if (isWarm) {
+        digitalWrite(YELLOW_LED_PIN, HIGH);
+      } else {
+        digitalWrite(GREEN_LED_PIN, HIGH);
+      }
       status = isHot ? "HOT" : (isWarm ? "WARM" : "GOOD");
 
       if (isHot) {
@@ -108,6 +114,19 @@ void loop() {
       digitalWrite(RED_LED_PIN, LOW);
       noTone(BUZZER_PIN);
     }
+
+    Serial.print("Temperature: ");
+    if (isnan(tempC)) {
+      Serial.print("ERROR");
+    } else {
+      Serial.print(tempC, 1);
+    }
+    Serial.print(" | Warm: ");
+    Serial.print(alarm.getWarmThreshold(), 1);
+    Serial.print(" | Threshold: ");
+    Serial.print(alarm.getHotThreshold(), 1);
+    Serial.print(" | Status: ");
+    Serial.println(status);
 
     float humidity = dht.readHumidity();
     int lightRaw = analogRead(A0);

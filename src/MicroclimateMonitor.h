@@ -5,6 +5,49 @@
 #include <hd44780.h>
 #include <hd44780ioClass/hd44780_I2Cexp.h>
 
+class AlarmController {
+public:
+  explicit AlarmController(uint8_t pin) : _potPin(pin) {}
+
+  void begin() {
+    pinMode(_potPin, INPUT);
+  }
+
+  void update(float tempC) {
+    const int potValue = analogRead(_potPin);
+    // Hot threshold ranges from 20-40 C; warm is 5 C below hot.
+    _hotTempC = 20.0f + potValue * 20.0f / 1023.0f;
+    _warmTempC = _hotTempC - 5.0f;
+
+    if (isnan(tempC)) {
+      _alarmActive = false;
+      _warmActive = false;
+      return;
+    }
+
+    if (tempC >= _hotTempC) {
+      _alarmActive = true;
+    } else if (tempC <= _hotTempC - 1.0f) {
+      _alarmActive = false;
+    }
+
+    _warmActive = !_alarmActive && tempC >= _warmTempC;
+  }
+
+  float getHotThreshold() const { return _hotTempC; }
+  float getWarmThreshold() const { return _warmTempC; }
+  bool isHot() const { return _alarmActive; }
+  bool isWarm() const { return _warmActive; }
+
+private:
+  uint8_t _potPin;
+  // Defaults apply until the first potentiometer reading.
+  float _hotTempC = 30.0f;
+  float _warmTempC = 25.0f;
+  bool _alarmActive = false;
+  bool _warmActive = false;
+};
+
 class MicroclimateMonitor {
 public:
   static constexpr uint8_t COLS = 20;
